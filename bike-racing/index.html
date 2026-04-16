@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mountain Bike - Endless Trail</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 10;
+    padding: 20px 30px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  #hud .left, #hud .right { text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+  #hud .left { color: #fff; }
+  #hud .right { color: #fff; text-align: right; }
+  #hud .score { font-size: 28px; font-weight: 700; letter-spacing: 1px; }
+  #hud .distance { font-size: 16px; opacity: 0.85; margin-top: 4px; }
+  #hud .speed-label { font-size: 14px; opacity: 0.7; text-transform: uppercase; letter-spacing: 2px; }
+  #hud .speed-val { font-size: 36px; font-weight: 700; color: #00ff88; }
+  #hud .speed-unit { font-size: 14px; opacity: 0.7; }
+  #overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 20; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 { font-size: 52px; color: #fff; margin-bottom: 8px; text-shadow: 0 0 30px rgba(0,255,136,0.5); }
+  #overlay .sub { font-size: 18px; color: #aaa; margin-bottom: 30px; }
+  #overlay .btn {
+    padding: 16px 48px; font-size: 20px; font-weight: 600;
+    background: linear-gradient(135deg, #00ff88, #00cc6a); color: #000;
+    border: none; border-radius: 50px; cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    pointer-events: all;
+  }
+  #overlay .btn:hover { transform: scale(1.05); box-shadow: 0 0 30px rgba(0,255,136,0.4); }
+  #overlay .controls { margin-top: 24px; color: #888; font-size: 14px; line-height: 1.8; }
+  #overlay .final-score { font-size: 30px; color: #00ff88; margin-bottom: 20px; font-weight: 700; }
+  #damage-vignette {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 5; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(255,0,0,0.6) 100%);
+    transition: opacity 0.15s;
+  }
+</style>
+<style id="__games-bar-style">
+  .__back-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647;
+    background: rgba(10,10,26,0.93);
+    padding: 7px 16px;
+    display: flex; align-items: center; gap: 14px;
+    border-bottom: 1px solid #7c3aed;
+    backdrop-filter: blur(8px);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  .__back-btn {
+    color: #a78bfa; text-decoration: none; font-size: 13px;
+    padding: 4px 14px; border: 1px solid #7c3aed; border-radius: 20px;
+    white-space: nowrap; transition: background 0.15s, color 0.15s;
+  }
+  .__back-btn:hover { background: #a78bfa; color: #0a0a1a; }
+  .__game-title { color: #e2e8f0; font-size: 14px; font-weight: 600; }
+</style>
+<style>body{padding-top:40px!important;margin-top:0!important;}</style>
+</head>
+<body>
+<div class="__back-bar">
+  <a href="https://games.10x.in/" class="__back-btn">← All Games</a>
+  <span class="__game-title">🚴 Mountain Bike Trail</span>
+</div>
+
+<canvas id="c"></canvas>
+<div id="damage-vignette"></div>
+<div id="hud">
+  <div class="left">
+    <div class="score" id="score">0</div>
+    <div class="distance" id="dist">0.0 km</div>
+  </div>
+  <div class="right">
+    <div class="speed-label">Speed</div>
+    <div><span class="speed-val" id="speed">0</span> <span class="speed-unit">km/h</span></div>
+  </div>
+</div>
+<div id="overlay">
+  <h1>MOUNTAIN BIKE</h1>
+  <div class="sub">Endless Trail - First Person</div>
+  <button class="btn" id="startBtn">START RIDE</button>
+  <div class="controls">
+    Arrow Keys: Steer &amp; Speed<br>
+    Avoid cliff edges - stay on the trail!
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const scoreEl = document.getElementById('score');
+const distEl = document.getElementById('dist');
+const speedEl = document.getElementById('speed');
+const vignette = document.getElementById('damage-vignette');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key] = true; e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+let gameState = 'menu';
+let playerX = 0;
+let playerSpeed = 40;
+let distance = 0;
+let score = 0;
+let tilt = 0;
+let bobPhase = 0;
+let shakeAmount = 0;
+
+const TRAIL_WIDTH = 4.5;
+const SEGMENT_LENGTH = 0.5;
+const DRAW_DIST = 120;
+const NUM_SEGMENTS = Math.ceil(DRAW_DIST / SEGMENT_LENGTH);
+
+let segments = [];
+let trees = [];
+let rocks = [];
+let segmentOffset = 0;
+let curvature = 0;
+let targetCurvature = 0;
+let curveTimer = 0;
+let hillPhase = 0;
+
+function initGame() {
+  playerX = 0;
+  playerSpeed = 40;
+  distance = 0;
+  score = 0;
+  tilt = 0;
+  bobPhase = 0;
+  shakeAmount = 0;
+  curvature = 0;
+  targetCurvature = 0;
+  curveTimer = 0;
+  hillPhase = 0;
+  segmentOffset = 0;
+  segments = [];
+  trees = [];
+  rocks = [];
+  for (let i = 0; i < NUM_SEGMENTS; i++) {
+    pushSegment(i);
+  }
+  generateScenery();
+}
+
+function pushSegment(index) {
+  curveTimer--;
+  if (curveTimer <= 0) {
+    targetCurvature = (Math.random() - 0.5) * 0.04;
+    curveTimer = 40 + Math.random() * 80;
+  }
+  curvature += (targetCurvature - curvature) * 0.02;
+  hillPhase += 0.015;
+  const hillY = Math.sin(hillPhase) * 1.5;
+  segments.push({
+    curve: curvature,
+    y: hillY,
+    cliffLeft: Math.random() < 0.02 + distance * 0.00001,
+    cliffRight: Math.random() < 0.02 + distance * 0.00001
+  });
+}
+
+function generateScenery() {
+  trees = [];
+  rocks = [];
+  for (let i = 0; i < 300; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const lateralDist = TRAIL_WIDTH / 2 + 1 + Math.random() * 20;
+    trees.push({
+      z: Math.random() * DRAW_DIST,
+      x: side * lateralDist,
+      height: 2 + Math.random() * 3,
+      width: 0.3 + Math.random() * 0.3,
+      type: Math.random() < 0.7 ? 'pine' : 'oak',
+      green: `hsl(${100 + Math.random() * 40}, ${50 + Math.random() * 30}%, ${20 + Math.random() * 20}%)`
+    });
+  }
+  for (let i = 0; i < 80; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const lateralDist = TRAIL_WIDTH / 2 * (0.7 + Math.random() * 0.5);
+    rocks.push({
+      z: Math.random() * DRAW_DIST,
+      x: side * lateralDist,
+      size: 0.2 + Math.random() * 0.5,
+      color: `hsl(30, ${10 + Math.random() * 20}%, ${30 + Math.random() * 25}%)`
+    });
+  }
+}
+
+function project(x, y, z) {
+  if (z <= 0.1) return null;
+  const fov = 0.8;
+  const scale = fov * H / z;
+  return {
+    sx: W / 2 + x * scale,
+    sy: H / 2 - y * scale,
+    scale: scale
+  };
+}
+
+function update(dt) {
+  if (gameState !== 'playing') return;
+
+  const accel = keys['ArrowUp'] ? 30 : (keys['ArrowDown'] ? -40 : -5);
+  playerSpeed += accel * dt;
+  playerSpeed = Math.max(15, Math.min(80, playerSpeed));
+
+  const steerStrength = 6;
+  if (keys['ArrowLeft']) playerX -= steerStrength * dt;
+  if (keys['ArrowRight']) playerX += steerStrength * dt;
+
+  let currentCurve = segments.length > 5 ? segments[5].curve : 0;
+  playerX += currentCurve * playerSpeed * dt * 2;
+
+  const moveZ = playerSpeed * dt;
+  distance += moveZ;
+  score = Math.floor(distance * 10);
+
+  bobPhase += playerSpeed * dt * 0.5;
+
+  const segsPassed = Math.floor(moveZ / SEGMENT_LENGTH);
+  for (let i = 0; i < segsPassed; i++) {
+    segments.shift();
+    pushSegment(segments.length);
+  }
+
+  for (let t of trees) {
+    t.z -= moveZ;
+    if (t.z < -2) {
+      t.z += DRAW_DIST;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      t.x = side * (TRAIL_WIDTH / 2 + 1 + Math.random() * 20);
+    }
+  }
+  for (let r of rocks) {
+    r.z -= moveZ;
+    if (r.z < -2) {
+      r.z += DRAW_DIST;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      r.x = side * (TRAIL_WIDTH / 2 * (0.7 + Math.random() * 0.5));
+    }
+  }
+
+  const halfTrail = TRAIL_WIDTH / 2;
+  if (Math.abs(playerX) > halfTrail * 0.85) {
+    shakeAmount = Math.min(8, shakeAmount + dt * 30);
+    vignette.style.opacity = Math.min(0.8, (Math.abs(playerX) - halfTrail * 0.85) / (halfTrail * 0.3));
+  } else {
+    shakeAmount = Math.max(0, shakeAmount - dt * 20);
+    vignette.style.opacity = Math.max(0, parseFloat(vignette.style.opacity) - dt * 3);
+  }
+
+  if (Math.abs(playerX) > halfTrail + 0.5) {
+    gameState = 'dead';
+    overlay.classList.remove('hidden');
+    overlay.querySelector('h1').textContent = 'CRASHED!';
+    overlay.querySelector('.sub').textContent = 'You fell off the cliff!';
+    overlay.querySelector('.btn').textContent = 'RIDE AGAIN';
+    let fs = overlay.querySelector('.final-score');
+    if (!fs) {
+      fs = document.createElement('div');
+      fs.className = 'final-score';
+      overlay.querySelector('.btn').before(fs);
+    }
+    fs.textContent = `Score: ${score.toLocaleString()} | ${(distance / 100).toFixed(1)} km`;
+    vignette.style.opacity = 0;
+  }
+
+  tilt += ((keys['ArrowLeft'] ? -0.06 : keys['ArrowRight'] ? 0.06 : 0) - tilt) * 5 * dt;
+
+  scoreEl.textContent = score.toLocaleString();
+  distEl.textContent = (distance / 100).toFixed(1) + ' km';
+  speedEl.textContent = Math.floor(playerSpeed);
+}
+
+function drawSky() {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.5);
+  skyGrad.addColorStop(0, '#1a3a5c');
+  skyGrad.addColorStop(0.4, '#4a8ab5');
+  skyGrad.addColorStop(0.7, '#7ec8e3');
+  skyGrad.addColorStop(1, '#c5e8f0');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H * 0.55);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  const sunX = W * 0.75, sunY = H * 0.12;
+  const sunGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 80);
+  sunGrad.addColorStop(0, 'rgba(255,255,200,1)');
+  sunGrad.addColorStop(0.3, 'rgba(255,255,200,0.5)');
+  sunGrad.addColorStop(1, 'rgba(255,255,200,0)');
+  ctx.fillStyle = sunGrad;
+  ctx.fillRect(sunX - 80, sunY - 80, 160, 160);
+
+  drawMountains();
+}
+
+function drawMountains() {
+  const layers = [
+    { y: 0.38, color: '#1a4020', peaks: [0.1, 0.25, 0.45, 0.65, 0.85], heights: [0.08, 0.14, 0.12, 0.16, 0.09] },
+    { y: 0.42, color: '#2a5a30', peaks: [0.0, 0.2, 0.4, 0.55, 0.75, 0.95], heights: [0.06, 0.1, 0.08, 0.12, 0.09, 0.07] },
+    { y: 0.45, color: '#3a7040', peaks: [0.05, 0.3, 0.5, 0.7, 0.9], heights: [0.04, 0.07, 0.06, 0.08, 0.05] }
+  ];
+
+  for (const layer of layers) {
+    ctx.fillStyle = layer.color;
+    ctx.beginPath();
+    ctx.moveTo(0, H * layer.y);
+    for (let x = 0; x <= W; x += 2) {
+      let y = H * layer.y;
+      for (let i = 0; i < layer.peaks.length; i++) {
+        const px = layer.peaks[i] * W;
+        const ph = layer.heights[i] * H;
+        const dist = Math.abs(x - px) / (W * 0.15);
+        if (dist < 1) y -= ph * (1 - dist * dist) * (1 - dist * dist);
+      }
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H * 0.55);
+    ctx.lineTo(0, H * 0.55);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawGround() {
+  const groundGrad = ctx.createLinearGradient(0, H * 0.45, 0, H);
+  groundGrad.addColorStop(0, '#4a7c3f');
+  groundGrad.addColorStop(0.3, '#3d6b34');
+  groundGrad.addColorStop(1, '#2a5020');
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, H * 0.45, W, H * 0.55);
+}
+
+function drawTrail() {
+  let cumCurve = 0;
+  let cumY = 0;
+  let prevLeft = null, prevRight = null, prevCenter = null;
+
+  for (let i = 0; i < Math.min(segments.length, NUM_SEGMENTS); i++) {
+    const seg = segments[i];
+    const z = (i + 1) * SEGMENT_LENGTH;
+    cumCurve += seg.curve;
+    cumY += seg.y * 0.01;
+
+    const worldX = cumCurve * z * z * 0.5 - playerX;
+    const worldY = cumY - 0.8 + Math.sin(bobPhase) * 0.03;
+
+    const p = project(worldX, worldY, z);
+    if (!p) continue;
+
+    const trailHalfW = (TRAIL_WIDTH / 2) * p.scale;
+    const leftX = p.sx - trailHalfW;
+    const rightX = p.sx + trailHalfW;
+
+    if (prevLeft !== null) {
+      const fogFactor = Math.min(1, z / DRAW_DIST);
+      const fogColor = [122, 200, 140];
+      const trailBase = i % 4 < 2 ? [139, 115, 85] : [120, 100, 72];
+
+      const r = Math.floor(trailBase[0] * (1 - fogFactor) + fogColor[0] * fogFactor);
+      const g = Math.floor(trailBase[1] * (1 - fogFactor) + fogColor[1] * fogFactor);
+      const b = Math.floor(trailBase[2] * (1 - fogFactor) + fogColor[2] * fogFactor);
+
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.beginPath();
+      ctx.moveTo(prevLeft, prevCenter.sy);
+      ctx.lineTo(leftX, p.sy);
+      ctx.lineTo(rightX, p.sy);
+      ctx.lineTo(prevRight, prevCenter.sy);
+      ctx.closePath();
+      ctx.fill();
+
+      const edgeWidth = Math.max(1, 3 * p.scale / 50);
+      ctx.strokeStyle = `rgba(100,80,50,${1 - fogFactor})`;
+      ctx.lineWidth = edgeWidth;
+      ctx.beginPath();
+      ctx.moveTo(leftX, p.sy);
+      ctx.lineTo(prevLeft, prevCenter.sy);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(rightX, p.sy);
+      ctx.lineTo(prevRight, prevCenter.sy);
+      ctx.stroke();
+
+      if (seg.cliffLeft && fogFactor < 0.6) {
+        ctx.fillStyle = `rgba(80,40,20,${0.7 - fogFactor})`;
+        const cliffW = trailHalfW * 0.3;
+        ctx.fillRect(leftX - cliffW, p.sy, cliffW, 4 * p.scale / 50);
+      }
+      if (seg.cliffRight && fogFactor < 0.6) {
+        ctx.fillStyle = `rgba(80,40,20,${0.7 - fogFactor})`;
+        const cliffW = trailHalfW * 0.3;
+        ctx.fillRect(rightX, p.sy, cliffW, 4 * p.scale / 50);
+      }
+
+      const centerLineW = Math.max(0.5, 1.5 * p.scale / 50);
+      if (i % 8 < 4) {
+        ctx.strokeStyle = `rgba(200,180,140,${0.3 * (1 - fogFactor)})`;
+        ctx.lineWidth = centerLineW;
+        ctx.beginPath();
+        ctx.moveTo((leftX + rightX) / 2, p.sy);
+        ctx.lineTo((prevLeft + prevRight) / 2, prevCenter.sy);
+        ctx.stroke();
+      }
+    }
+
+    prevLeft = leftX;
+    prevRight = rightX;
+    prevCenter = p;
+  }
+}
+
+function drawTree(tree) {
+  let cumCurve = 0;
+  let cumY = 0;
+  const segIdx = Math.floor(tree.z / SEGMENT_LENGTH);
+  for (let i = 0; i < Math.min(segIdx, segments.length); i++) {
+    cumCurve += segments[i].curve;
+    cumY += segments[i].y * 0.01;
+  }
+
+  const worldX = cumCurve * tree.z * tree.z * 0.5 + tree.x - playerX;
+  const worldY = cumY - 0.8 + Math.sin(bobPhase) * 0.03;
+
+  const baseP = project(worldX, worldY, tree.z);
+  if (!baseP || baseP.sy < H * 0.2) return;
+
+  const topP = project(worldX, worldY + tree.height, tree.z);
+  if (!topP) return;
+
+  const fogFactor = Math.min(1, tree.z / DRAW_DIST);
+  if (fogFactor > 0.85) return;
+
+  const trunkW = Math.max(1, tree.width * baseP.scale * 0.3);
+  const trunkH = baseP.sy - topP.sy;
+
+  ctx.globalAlpha = 1 - fogFactor;
+
+  ctx.fillStyle = '#4a3520';
+  ctx.fillRect(baseP.sx - trunkW / 2, topP.sy + trunkH * 0.4, trunkW, trunkH * 0.6);
+
+  if (tree.type === 'pine') {
+    const layers = 4;
+    for (let l = 0; l < layers; l++) {
+      const ly = topP.sy + (trunkH * 0.5) * (l / layers);
+      const lw = (trunkW * 2) * (1 + l * 0.8);
+      const lh = trunkH * 0.25;
+      ctx.fillStyle = tree.green;
+      ctx.beginPath();
+      ctx.moveTo(baseP.sx, ly);
+      ctx.lineTo(baseP.sx - lw / 2, ly + lh);
+      ctx.lineTo(baseP.sx + lw / 2, ly + lh);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    const crownR = trunkW * 2.5;
+    ctx.fillStyle = tree.green;
+    ctx.beginPath();
+    ctx.arc(baseP.sx, topP.sy + trunkH * 0.35, crownR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `hsl(110, 40%, 18%)`;
+    ctx.beginPath();
+    ctx.arc(baseP.sx + crownR * 0.3, topP.sy + trunkH * 0.3, crownR * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+function drawRock(rock) {
+  let cumCurve = 0;
+  let cumY = 0;
+  const segIdx = Math.floor(rock.z / SEGMENT_LENGTH);
+  for (let i = 0; i < Math.min(segIdx, segments.length); i++) {
+    cumCurve += segments[i].curve;
+    cumY += segments[i].y * 0.01;
+  }
+
+  const worldX = cumCurve * rock.z * rock.z * 0.5 + rock.x - playerX;
+  const worldY = cumY - 0.8 + Math.sin(bobPhase) * 0.03;
+
+  const p = project(worldX, worldY, rock.z);
+  if (!p || p.sy < H * 0.3) return;
+
+  const fogFactor = Math.min(1, rock.z / DRAW_DIST);
+  if (fogFactor > 0.8) return;
+
+  const s = Math.max(2, rock.size * p.scale);
+
+  ctx.globalAlpha = 1 - fogFactor;
+  ctx.fillStyle = rock.color;
+  ctx.beginPath();
+  ctx.ellipse(p.sx, p.sy, s, s * 0.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawHandlebars() {
+  const cx = W / 2;
+  const by = H - 60;
+  const tiltAngle = tilt;
+
+  ctx.save();
+  ctx.translate(cx, by + 20);
+  ctx.rotate(tiltAngle);
+
+  const grad = ctx.createLinearGradient(0, -10, 0, 10);
+  grad.addColorStop(0, '#555');
+  grad.addColorStop(0.5, '#333');
+  grad.addColorStop(1, '#222');
+
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(-160, -20);
+  ctx.quadraticCurveTo(-100, -35, -30, -10);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(160, -20);
+  ctx.quadraticCurveTo(100, -35, 30, -10);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.moveTo(-30, -10);
+  ctx.lineTo(30, -10);
+  ctx.stroke();
+
+  const gripGrad = ctx.createLinearGradient(0, -15, 0, 5);
+  gripGrad.addColorStop(0, '#1a1a1a');
+  gripGrad.addColorStop(1, '#0a0a0a');
+
+  ctx.fillStyle = gripGrad;
+  ctx.fillRect(-170, -32, 30, 22);
+  ctx.fillRect(140, -32, 30, 22);
+
+  ctx.fillStyle = '#c0392b';
+  ctx.fillRect(-145, -28, 8, 14);
+  ctx.fillRect(137, -28, 8, 14);
+
+  ctx.strokeStyle = '#444';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, -10);
+  ctx.lineTo(0, 40);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawDustParticles() {
+  if (playerSpeed < 25) return;
+  const intensity = (playerSpeed - 25) / 55;
+  const count = Math.floor(intensity * 15);
+  for (let i = 0; i < count; i++) {
+    const x = W / 2 + (Math.random() - 0.5) * W * 0.4;
+    const y = H * 0.7 + Math.random() * H * 0.25;
+    const size = 1 + Math.random() * 3;
+    ctx.fillStyle = `rgba(180,160,120,${0.2 + Math.random() * 0.3})`;
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawWarnings() {
+  const halfTrail = TRAIL_WIDTH / 2;
+  const danger = Math.abs(playerX) / halfTrail;
+  if (danger > 0.65) {
+    const alpha = Math.min(1, (danger - 0.65) * 3) * (0.5 + 0.5 * Math.sin(Date.now() * 0.01));
+    const side = playerX > 0 ? 'right' : 'left';
+    const grad = ctx.createLinearGradient(
+      side === 'left' ? 0 : W, 0,
+      side === 'left' ? W * 0.15 : W * 0.85, 0
+    );
+    grad.addColorStop(0, `rgba(255,50,50,${alpha * 0.4})`);
+    grad.addColorStop(1, 'rgba(255,50,50,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = `rgba(255,100,100,${alpha})`;
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = side === 'left' ? 'left' : 'right';
+    const tx = side === 'left' ? 30 : W - 30;
+    ctx.fillText('CLIFF EDGE!', tx, H / 2);
+  }
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+
+  const shakeX = shakeAmount * (Math.random() - 0.5);
+  const shakeY = shakeAmount * (Math.random() - 0.5);
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  drawSky();
+  drawGround();
+  drawTrail();
+
+  const sortedTrees = trees.filter(t => t.z > 1 && t.z < DRAW_DIST).sort((a, b) => b.z - a.z);
+  for (const t of sortedTrees) drawTree(t);
+
+  const sortedRocks = rocks.filter(r => r.z > 1 && r.z < DRAW_DIST).sort((a, b) => b.z - a.z);
+  for (const r of sortedRocks) drawRock(r);
+
+  drawDustParticles();
+  drawWarnings();
+  drawHandlebars();
+
+  ctx.restore();
+}
+
+let lastTime = 0;
+function gameLoop(time) {
+  const dt = Math.min(0.05, (time - lastTime) / 1000);
+  lastTime = time;
+  update(dt);
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+startBtn.addEventListener('click', () => {
+  if (gameState === 'menu' || gameState === 'dead') {
+    initGame();
+    gameState = 'playing';
+    overlay.classList.add('hidden');
+  }
+});
+
+requestAnimationFrame(gameLoop);
+initGame();
+render();
+</script>
+</body>
+</html>

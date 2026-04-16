@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake & Ladder - Medieval Quest</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=MedievalSharp&family=Cinzel:wght@400;700&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Cinzel', serif;
+    background: linear-gradient(180deg, #1a0e0a, #2c1810, #1a0e0a);
+    background-image:
+      radial-gradient(ellipse at 20% 50%, rgba(139,69,19,0.15) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 30%, rgba(184,134,11,0.1) 0%, transparent 50%);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: #e8d5b7;
+    overflow-x: hidden;
+  }
+  .game-wrapper {
+    display: flex;
+    gap: 30px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 20px;
+  }
+  .board-container { position: relative; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(10, 58px);
+    grid-template-rows: repeat(10, 58px);
+    gap: 2px;
+    background: linear-gradient(135deg, #3b2314, #2a1a0e);
+    padding: 12px;
+    bord 8px;
+    border: 4px solid #8b6914;
+    box-shadow:
+      0 0 30px rgba(184,134,11,0.25),
+      inset 0 0 40px rgba(0,0,0,0.5),
+      0 0 0 2px #1a0e0a,
+      0 0 0 6px #6b4c1e;
+    position: relative;
+  }
+  .board::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' xmlns='h.org/2000/svg'%3E%3Cpath d='M0 0h60v60H0z' fill='none'/%3E%3Cpath d='M30 5l2 4-2 3-2-3z' fill='rgba(139,69,19,0.06)'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    border-radius: 4px;
+  }
+  .cell {
+    width: 58px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 13px;
+    border-radius: 4px;
+    position: relative;
+    z-index: 1;
+    transition: all 0.3s;
+    font-family: 'Cinzel', serif;
+  }
+  .cell.light {
+    background: linear-gradient(135deg, #4a3520, #3d2b18);
+    color: #a08060;
+    border: 1px solid rgba(139,109,69,0.2);
+  }
+  .cell.dark {
+    background: linear-gradient(135deg, #2e1c10, #251508);
+    color: #7a6040;
+    border: 1px solid rgba(90,60,30,0.2);
+  }
+  .cell.snake-head {
+    background: linear-gradient(135deg, #6b1a1a, #8b2020) !important;
+    color: #ffcccc !important;
+    border: 1px solid #a03030 !important;
+    box-shadow: inset 0 0 12px rgba(200,50,50,0.3);
+  }
+  .cell.snake-tail {
+    background: linear-gradient(135deg, #4a1010, #5a1515) !important;
+    color: #dd9999 !important;
+    border: 1px solid #7a2020 !important;
+  }
+  .cell.ladder-bottom {
+    background: linear-gradient(135deg, #1a4a1a, #206b20) !important;
+    color: #ccffcc !important;
+    border: 1px solid #308030 !important;
+    box-shadow: inset 0 0 12px rgba(50,200,50,0.2);
+  }
+  .cell.ladder-top {
+    background: linear-gradient(135deg, #104a10, #155a15) !important;
+    color: #99dd99 !important;
+    border: 1px solid #207a20 !important;
+  }
+  .cell.cell-100 {
+    background: linear-gradient(135deg, #6b5a1e, #8b7424) !important;
+    color: #ffd700 !important;
+    border: 1px solid #b8960f !important;
+    box-shadow: 0 0 10px rgba(255,215,0,0.3);
+  }
+  .player {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    position: absolute;
+    top: 4px;
+    transition: all 0.4s ease;
+    z-index: 10;
+    box-shadow: 0 0 10px rgba(255,215,0,0.4);
+  }
+  .p1-token {
+    background: radial-gradient(circle at 35% 35%, #ff9944, #cc4400);
+    border: 2px solid #ffd700;
+    left: 4px;
+  }
+  .p2-token {
+    background: radial-gradient(circle at 35% 35%, #6699ff, #2244aa);
+    border: 2px solid #aaccff;
+    right: 4px;
+  }
+  .panel {
+    background: linear-gradient(180deg, #2c1810, #1a0e0a);
+    padding: 30px;
+    border-radius: 8px;
+    border: 3px solid #8b6914;
+    box-shadow:
+      0 0 25px rgba(184,134,11,0.2),
+      inset 0 0 30px rgba(0,0,0,0.4);
+    min-width: 290px;
+    text-align: center;
+  }
+  .panel h1 {
+    font-family: 'MedievalSharp', cursive;
+    font-size: 30px;
+    margin-bottom: 4px;
+    color: #ffd700;
+    text-shadow: 0 0 10px rgba(255,215,0,0.4), 0 2px 4px rgba(0,0,0,0.6);
+  }
+  .panel h3 {
+    color: #a08060;
+    margin-bottom: 20px;
+    font-weight: normal;
+    font-size: 13px;
+    letter-spacing: 1px;
+  }
+  .crest {
+    font-size: 36px;
+    margin-bottom: 8px;
+    text-shadow: 0 0 15px rgba(255,215,0,0.3);
+  }
+  .players-info {
+    display: flex;
+    justify-content: space-around;
+    margin-bottom: 20px;
+    gap: 10px;
+  }
+  .player-card {
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #3b2314, #2a1a0e);
+    border: 2px solid #5a3d1e;
+    min-width: 110px;
+    transition: all 0.3s;
+  }
+  .player-card.active {
+    border-color: #ffd700;
+    box-shadow: 0 0 20px rgba(255,215,0,0.3);
+    transform: scale(1.05);
+  }
+  .player-card .icon { font-size: 24px; margin-bottom: 4px; }
+  .player-card .name { font-size: 13px; font-weight: bold; color: #e8d5b7; }
+  .player-card .pos { font-size: 11px; color: #a08060; margin-top: 4px; }
+  .dice-area { margin: 20px 0; }
+  .dice {
+    width: 85px;
+    height: 85px;
+    background: linear-gradient(145deg, #f5e6c8, #c4a675);
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 42px;
+    font-weight: bold;
+    color: #2c1810;
+    cursor: pointer;
+    transition: all 0.3s;
+    user-select: none;
+    border: 3px solid #8b6914;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .dice:hover {
+    transform: scale(1.1);
+    box-shadow: 0 6px 25px rgba(255,215,0,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .dice.rolling { animation: shake 0.4s ease; pointer-events: none; }
+  @keyframes shake {
+    0%, 100% { transform: rotate(0deg) scale(1); }
+    25% { transform: rotate(-15deg) scale(1.1); }
+    50% { transform: rotate(15deg) scale(1.15); }
+    75% { transform: rotate(-10deg) scale(1.1); }
+  }
+  .roll-label {
+    margin-top: 8px;
+    font-size: 11px;
+    color: #8b6914;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .message {
+    margin-top: 15px;
+    min-height: 50px;
+    font-size: 13px;
+    color: #c4a675;
+    line-height: 1.6;
+  }
+  .message.win {
+    font-size: 18px;
+    color: #ffd700;
+    font-weight: bold;
+    text-shadow: 0 0 15px rgba(255,215,0,0.5);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; text-shadow: 0 0 15px rgba(255,215,0,0.5); }
+    50% { opacity: 0.7; text-shadow: 0 0 25px rgba(255,215,0,0.8); }
+  }
+  .btn-reset {
+    margin-top: 15px;
+    padding: 10px 28px;
+    background: linear-gradient(180deg, #8b6914, #6b4c1e);
+    border: 2px solid #b8960f;
+    border-radius: 6px;
+    color: #ffeebb;
+    font-size: 14px;
+    font-weight: bold;
+    font-family: 'Cinzel', serif;
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 1px;
+  }
+  .btn-reset:hover {
+    transform: scale(1.05);
+    box-shadow: 0 4px 15px rgba(255,215,0,0.3);
+    background: linear-gradient(180deg, #a07a1e, #8b6914);
+  }
+  .legend {
+    margin-top: 20px;
+    text-align: left;
+    font-size: 11px;
+    color: #a08060;
+  }
+  .legend div { margin: 5px 0; display: flex; align-items: center; gap: 8px; }
+  .legend-box {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    display: inline-block;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  svg.board-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .divider {
+    width: 80%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #8b6914, transparent);
+    margin: 15px auto;
+  }
+
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.75);
+    z-index: 999;
+    justify-content: center;
+    align-items: center;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal-box {
+    background: linear-gradient(180deg, #3b2314, #1a0e0a);
+    border: 3px solid #ffd700;
+    border-radius: 12px;
+    padding: 40px 50px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(255,215,0,0.3);
+  }
+  .modal-box .trophy { font-size: 60px; margin-bottom: 10px; }
+  .modal-box h2 {
+    font-family: 'MedievalSharp', cursive;
+    font-size: 28px;
+    color: #ffd700;
+    text-shadow: 0 0 15px rgba(255,215,0,0.5);
+    margin-bottom: 5px;
+  }
+  .modal-box p { color: #a08060; margin-bottom: 25px; font-size: 14px; }
+</style>
+<style id="__games-bar-style">
+  .__back-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647;
+    background: rgba(10,10,26,0.93);
+    padding: 7px 16px;
+    display: flex; align-items: center; gap: 14px;
+    border-bottom: 1px solid #7c3aed;
+    backdrop-filter: blur(8px);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  .__back-btn {
+    color: #a78bfa; text-decoration: none; font-size: 13px;
+    padding: 4px 14px; border: 1px solid #7c3aed; border-radius: 20px;
+    white-space: nowrap; transition: background 0.15s, color 0.15s;
+  }
+  .__back-btn:hover { background: #a78bfa; color: #0a0a1a; }
+  .__game-title { color: #e2e8f0; font-size: 14px; font-weight: 600; }
+</style>
+<style>body{padding-top:40px!important;margin-top:0!important;}</style>
+</head>
+<body>
+<div class="__back-bar">
+  <a href="https://games.10x.in/" class="__back-btn">← All Games</a>
+  <span class="__game-title">🎲 Serpents & Sieges</span>
+</div>
+
+
+<div class="game-wrapper">
+  <div class="board-container">
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="panel">
+    <div class="crest">⚔️</div>
+    <h1>Serpents & Sieges</h1>
+    <h3>A Medieval Quest to the Throne</h3>
+
+    <div class="divider"></div>
+
+    <div class="players-info">
+      <div class="player-card active" id="card-p1">
+        <div class="icon">🛡️</div>
+        <div class="name">Knight</div>
+        <div class="pos" id="pos-p1">Pos: 0</div>
+      </div>
+      <div class="player-card" id="card-p2">
+        <div class="icon">🗡️</div>
+        <div class="name">Paladin</div>
+        <div class="pos" id="pos-p2">Pos: 0</div>
+      </div>
+    </div>
+
+    <div class="dice-area">
+      <div class="dice" id="dice" onclick="rollDice()">
+        <span id="dice-face">🎲</span>
+      </div>
+      <div class="roll-label">Cast thy fate</div>
+    </div>
+
+    <div class="message" id="message">🛡️ Knight's turn — Cast the dice!</div>
+
+    <div class="divider"></div>
+
+    <button class="btn-reset" onclick="resetGame()">⚔️ New Quest</button>
+
+    <div class="legend">
+      <div><span class="legend-box" style="background:linear-gradient(135deg,#6b1a1a,#8b2020)"></span> 🐉 Dragon (descend!)</div>
+      <div><span class="legend-box" style="background:linear-gradient(135deg,#4a1010,#5a1515)"></span> 🐉 Dragon's Lair</div>
+      <div><span class="legend-box" style="background:linear-gradient(135deg,#1a4a1a,#206b20)"></span> 🪜 Tower (ascend!)</div>
+      <div><span class="legend-box" style="background:linear-gradient(135deg,#104a10,#155a15)"></span> 🪜 Tower Top</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-box">
+    <div class="trophy">👑</div>
+    <h2 id="winnerText"></h2>
+    <p>The throne has been claimed!</p>
+    <button class="btn-reset" onclick="resetGame()">⚔️ Quest Anew</button>
+  </div>
+</div>
+
+<script>
+const DICE_FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+
+const snakes = { 99: 54, 70: 55, 52: 42, 25: 2, 95: 72, 47: 19, 63: 18, 84: 58 };
+const ladders = { 8: 26, 21: 82, 43: 77, 50: 91, 62: 96, 66: 87, 80: 100, 36: 57 };
+
+let players = [
+  { pos: 0, name: 'Knight', icon: '🛡️' },
+  { pos: 0, name: 'Paladin', icon: '🗡️' }
+];
+let currentPlayer = 0;
+let gameOver = false;
+let isRolling = false;
+
+function posToGrid(pos) {
+  let p = pos - 1;
+  let row = 9 - Math.floor(p / 10);
+  let col = p % 10;
+  if ((9 - row) % 2 === 1) col = 9 - col;
+  return { row, col };
+}
+
+function buildBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  const snakeHeads = Object.keys(snakes).map(Number);
+  const snakeTails = Object.values(snakes);
+  const ladderBottoms = Object.keys(ladders).map(Number);
+  const ladderTops = Object.values(ladders);
+
+  for (let row = 0; row < 10; row++) {
+    for (let col = 0; col < 10; col++) {
+      let displayCol = col;
+      if ((9 - row) % 2 === 1) displayCol = 9 - col;
+      let num = (9 - row) * 10 + displayCol + 1;
+
+      const cell = document.createElement('div');
+      cell.classList.add('cell', (row + col) % 2 === 0 ? 'light' : 'dark');
+      cell.id = 'cell-' + num;
+      cell.textContent = num;
+
+      if (num === 100) cell.classList.add('cell-100');
+
+      if (snakeHeads.includes(num)) {
+        cell.classList.add('snake-head');
+        cell.title = `Dragon! ${num} → ${snakes[num]}`;
+      }
+      if (snakeTails.includes(num)) cell.classList.add('snake-tail');
+      if (ladderBottoms.includes(num)) {
+        cell.classList.add('ladder-bottom');
+        cell.title = `Tower! ${num} → ${ladders[num]}`;
+      }
+      if (ladderTops.includes(num)) cell.classList.add('ladder-top');
+
+      board.appendChild(cell);
+    }
+  }
+
+  drawOverlay();
+  updateTokens();
+}
+
+function drawOverlay() {
+  const board = document.getElementById('board');
+  let existing = board.querySelector('svg.board-overlay');
+  if (existing) existing.remove();
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.classList.add('board-overlay');
+  svg.setAttribute('viewBox', '0 0 622 622');
+
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+
+  const snakeGrad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+  snakeGrad.setAttribute('id', 'snakeGrad');
+  snakeGrad.innerHTML = '<stop offset="0%" stop-color="#cc3333"/><stop offset="100%" stop-color="#882222"/>';
+  defs.appendChild(snakeGrad);
+
+  const ladderGrad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+  ladderGrad.setAttribute('id', 'ladderGrad');
+  ladderGrad.innerHTML = '<stop offset="0%" stop-color="#33aa33"/><stop offset="100%" stop-color="#228822"/>';
+  defs.appendChild(ladderGrad);
+
+  svg.appendChild(defs);
+
+  for (const [head, tail] of Object.entries(snakes)) {
+    const from = getCellCenter(Number(head));
+    const to = getCellCenter(Number(tail));
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', from.x); line.setAttribute('y1', from.y);
+    line.setAttribute('x2', to.x); line.setAttribute('y2', to.y);
+    line.setAttribute('stroke', 'url(#snakeGrad)');
+    line.setAttribute('stroke-width', '5');
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke-dasharray', '8,6');
+    line.setAttribute('opacity', '0.6');
+    svg.appendChild(line);
+  }
+
+  for (const [bottom, top] of Object.entries(ladders)) {
+    const from = getCellCenter(Number(bottom));
+    const to = getCellCenter(Number(top));
+
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    const nx = -dy / len * 6;
+    const ny = dx / len * 6;
+
+    const rail1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    rail1.setAttribute('x1', from.x + nx); rail1.setAttribute('y1', from.y + ny);
+    rail1.setAttribute('x2', to.x + nx); rail1.setAttribute('y2', to.y + ny);
+    rail1.setAttribute('stroke', '#8b6914');
+    rail1.setAttribute('stroke-width', '3');
+    rail1.setAttribute('opacity', '0.7');
+    svg.appendChild(rail1);
+
+    const rail2 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    rail2.setAttribute('x1', from.x - nx); rail2.setAttribute('y1', from.y - ny);
+    rail2.setAttribute('x2', to.x - nx); rail2.setAttribute('y2', to.y - ny);
+    rail2.setAttribute('stroke', '#8b6914');
+    rail2.setAttribute('stroke-width', '3');
+    rail2.setAttribute('opacity', '0.7');
+    svg.appendChild(rail2);
+
+    const rungs = 5;
+    for (let i = 1; i < rungs; i++) {
+      const t = i / rungs;
+      const mx = from.x + dx * t;
+      const my = from.y + dy * t;
+      const rung = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      rung.setAttribute('x1', mx + nx); rung.setAttribute('y1', my + ny);
+      rung.setAttribute('x2', mx - nx); rung.setAttribute('y2', my - ny);
+      rung.setAttribute('stroke', '#6b4c1e');
+      rung.setAttribute('stroke-width', '2');
+      rung.setAttribute('opacity', '0.6');
+      svg.appendChild(rung);
+    }
+  }
+
+  board.appendChild(svg);
+}
+
+function getCellCenter(pos) {
+  const g = posToGrid(pos);
+  const cellSize = 60;
+  const padding = 12;
+  return {
+    x: padding + g.col * cellSize + cellSize / 2,
+    y: padding + g.row * cellSize + cellSize / 2
+  };
+}
+
+function updateTokens() {
+  document.querySelectorAll('.player').forEach(el => el.remove());
+
+  players.forEach((p, i) => {
+    if (p.pos < 1) return;
+    const cell = document.getElementById('cell-' + p.pos);
+    if (!cell) return;
+    const token = document.createElement('div');
+    token.classList.add('player', i === 0 ? 'p1-token' : 'p2-token');
+    cell.appendChild(token);
+  });
+
+  document.getElementById('pos-p1').textContent = 'Pos: ' + players[0].pos;
+  document.getElementById('pos-p2').textContent = 'Pos: ' + players[1].pos;
+}
+
+function rollDice() {
+  if (gameOver || isRolling) return;
+  isRolling = true;
+
+  const dice = document.getElementById('dice');
+  const diceFace = document.getElementById('dice-face');
+  dice.classList.add('rolling');
+
+  let rolls = 0;
+  const interval = setInterval(() => {
+    diceFace.textContent = DICE_FACES[Math.floor(Math.random() * 6) + 1];
+    rolls++;
+    if (rolls >= 10) {
+      clearInterval(interval);
+      const value = Math.floor(Math.random() * 6) + 1;
+      diceFace.textContent = DICE_FACES[value];
+      dice.classList.remove('rolling');
+      movePlayer(value);
+    }
+  }, 80);
+}
+
+function movePlayer(diceValue) {
+  const p = players[currentPlayer];
+  let newPos = p.pos + diceValue;
+  const msg = document.getElementById('message');
+
+  if (newPos > 100) {
+    msg.textContent = `${p.icon} ${p.name} rolled ${diceValue} — The path exceeds the throne! ${players[1 - currentPlayer].icon} ${players[1 - currentPlayer].name}'s turn.`;
+    switchTurn();
+    isRolling = false;
+    return;
+  }
+
+  p.pos = newPos;
+  updateTokens();
+
+  if (newPos === 100) {
+    gameOver = true;
+    msg.textContent = `${p.icon} ${p.name} claims the throne! 👑`;
+    msg.classList.add('win');
+    document.getElementById('winnerText').textContent = `${p.icon} ${p.name} Conquers!`;
+    document.getElementById('modal').classList.add('show');
+    isRolling = false;
+    return;
+  }
+
+  setTimeout(() => {
+    let extra = '';
+    if (snakes[newPos]) {
+      extra = ` 🐉 Dragon strikes! Fell from ${newPos} to ${snakes[newPos]}`;
+      p.pos = snakes[newPos];
+      updateTokens();
+    } else if (ladders[newPos]) {
+      extra = ` 🏰 Tower ascent! Climbed from ${newPos} to ${ladders[newPos]}`;
+      p.pos = ladders[newPos];
+      updateTokens();
+    }
+
+    if (p.pos === 100) {
+      gameOver = true;
+      msg.textContent = `${p.icon} ${p.name} claims the throne! 👑${extra}`;
+      msg.classList.add('win');
+      document.getElementById('winnerText').textContent = `${p.icon} ${p.name} Conquers!`;
+      document.getElementById('modal').classList.add('show');
+      isRolling = false;
+      return;
+    }
+
+    if (diceValue === 6) {
+      msg.textContent = `${p.icon} ${p.name} rolled 6! Fate favors the bold!${extra}`;
+    } else {
+      msg.textContent = `${p.icon} ${p.name} rolled ${diceValue}.${extra} ${players[1 - currentPlayer].icon} ${players[1 - currentPlayer].name}'s turn.`;
+      switchTurn();
+    }
+    isRolling = false;
+  }, 400);
+}
+
+function switchTurn() {
+  currentPlayer = 1 - currentPlayer;
+  document.getElementById('card-p1').classList.toggle('active', currentPlayer === 0);
+  document.getElementById('card-p2').classList.toggle('active', currentPlayer === 1);
+}
+
+function resetGame() {
+  players = [
+    { pos: 0, name: 'Knight', icon: '🛡️' },
+    { pos: 0, name: 'Paladin', icon: '🗡️' }
+  ];
+  currentPlayer = 0;
+  gameOver = false;
+  isRolling = false;
+  document.getElementById('message').textContent = "🛡️ Knight's turn — Cast the dice!";
+  document.getElementById('message').classList.remove('win');
+  document.getElementById('dice-face').textContent = '🎲';
+  document.getElementById('card-p1').classList.add('active');
+  document.getElementById('card-p2').classList.remove('active');
+  document.getElementById('modal').classList.remove('show');
+  buildBoard();
+}
+
+buildBoard();
+</script>
+</body>
+</html>

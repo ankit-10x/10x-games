@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Street Racer 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+  }
+  #gameContainer {
+    position: relative;
+    border: 2px solid #333;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0, 150, 255, 0.15);
+  }
+  canvas { display: block; }
+  #ui {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .ui-box {
+    background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 10px 16px;
+    color: #fff;
+    font-size: 14px;
+    min-width: 100px;
+  }
+  .ui-box .label { color: #888; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .ui-box .value { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .ui-box .value.score { color: #ffd700; }
+  .ui-box .value.speed { color: #00e5ff; }
+  .ui-box .value.level { color: #ff6ec7; }
+  #lives { display: flex; gap: 4px; margin-top: 4px; }
+  .heart { width: 16px; height: 16px; }
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.82);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 20;
+    color: #fff;
+    transition: opacity 0.3s;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 {
+    font-size: 48px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #00e5ff, #ff6ec7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  #overlay p { color: #aaa; font-size: 16px; margin-bottom: 24px; }
+  #overlay .subtitle { color: #ffd700; font-size: 20px; margin-bottom: 6px; }
+  #overlay button {
+    background: linear-gradient(135deg, #00e5ff, #0088cc);
+    border: none;
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    padding: 14px 40px;
+    border-radius: 50px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    box-shadow: 0 4px 20px rgba(0,229,255,0.3);
+    pointer-events: all;
+  }
+  #overlay button:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 30px rgba(0,229,255,0.5);
+  }
+  #levelBanner {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    font-size: 42px;
+    font-weight: 800;
+    color: #ff6ec7;
+    text-shadow: 0 0 30px rgba(255,110,199,0.6);
+    z-index: 15;
+    pointer-events: none;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s;
+    opacity: 0;
+  }
+  #levelBanner.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  #comboDisplay {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -80px);
+    font-size: 28px;
+    font-weight: 800;
+    color: #ffd700;
+    text-shadow: 0 0 20px rgba(255,215,0,0.5);
+    z-index: 15;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  #mobileControls {
+    position: absolute;
+    bottom: 20px;
+    left: 0; right: 0;
+    display: none;
+    justify-content: center;
+    gap: 16px;
+    z-index: 15;
+    pointer-events: none;
+  }
+  .mobileBtn {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    color: rgba(255,255,255,0.7);
+    pointer-events: all;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .mobileBtn:active { background: rgba(255,255,255,0.25); }
+  @media (max-width: 600px) {
+    #mobileControls { display: flex; }
+  }
+</style>
+<style id="__games-bar-style">
+  .__back-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647;
+    background: rgba(10,10,26,0.93);
+    padding: 7px 16px;
+    display: flex; align-items: center; gap: 14px;
+    border-bottom: 1px solid #7c3aed;
+    backdrop-filter: blur(8px);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  .__back-btn {
+    color: #a78bfa; text-decoration: none; font-size: 13px;
+    padding: 4px 14px; border: 1px solid #7c3aed; border-radius: 20px;
+    white-space: nowrap; transition: background 0.15s, color 0.15s;
+  }
+  .__back-btn:hover { background: #a78bfa; color: #0a0a1a; }
+  .__game-title { color: #e2e8f0; font-size: 14px; font-weight: 600; }
+</style>
+<style>body{padding-top:40px!important;margin-top:0!important;}</style>
+</head>
+<body>
+<div class="__back-bar">
+  <a href="https://games.10x.in/" class="__back-btn">← All Games</a>
+  <span class="__game-title">🏎️ Street Racer 3D</span>
+</div>
+
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+  <div id="ui">
+    <div class="ui-box"><div class="label">Score</div><div class="value score" id="scoreDisplay">0</div></div>
+    <div class="ui-box" style="text-align:center"><div class="label">Level</div><div class="value level" id="levelDisplay">1</div></div>
+    <div class="ui-box" style="text-align:right">
+      <div class="label">Lives</div>
+      <div id="lives"></div>
+    </div>
+  </div>
+
+  <div id="levelBanner">LEVEL 1</div>
+  <div id="comboDisplay"></div>
+
+  <div id="overlay">
+    <h1>STREET RACER 3D</h1>
+    <p>Dodge traffic, collect coins, survive as long as you can!</p>
+    <p style="color:#666; font-size:13px;">Arrow keys / WASD / Touch to move</p>
+    <button id="startBtn">START GAME</button>
+  </div>
+
+  <div id="mobileControls">
+    <div class="mobileBtn" data-dir="left">&#9664;</div>
+    <div class="mobileBtn" data-dir="up">&#9650;</div>
+    <div class="mobileBtn" data-dir="down">&#9660;</div>
+    <div class="mobileBtn" data-dir="right">&#9654;</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const W = 480, H = 720;
+canvas.width = W;
+canvas.height = H;
+
+const HORIZON_Y = H * 0.38;
+const ROAD_WIDTH_NEAR = W * 1.2;
+const ROAD_WIDTH_FAR = 40;
+const VANISHING_POINT_X = W / 2;
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSound(type) {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  gain.gain.value = 0.08;
+
+  if (type === 'coin') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(1320, audioCtx.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+  } else if (type === 'crash') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.3);
+    gain.gain.value = 0.12;
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+  } else if (type === 'levelup') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(523, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(659, audioCtx.currentTime + 0.1);
+    osc.frequency.setValueAtTime(784, audioCtx.currentTime + 0.2);
+    osc.frequency.setValueAtTime(1047, audioCtx.currentTime + 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+  } else if (type === 'dodge') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(800, audioCtx.currentTime + 0.04);
+    gain.gain.value = 0.04;
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.08);
+  }
+}
+
+const CAR_COLORS = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#ecf0f1'];
+
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.key] = true; e.preventDefault(); });
+document.addEventListener('keyup', e => { keys[e.key] = false; });
+
+document.querySelectorAll('.mobileBtn').forEach(btn => {
+  const dir = btn.dataset.dir;
+  const kmap = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' };
+  btn.addEventListener('touchstart', e => { e.preventDefault(); keys[kmap[dir]] = true; });
+  btn.addEventListener('touchend', e => { e.preventDefault(); keys[kmap[dir]] = false; });
+});
+
+let game = null;
+
+function projectX(x, z, leanOffset) {
+  const t = Math.min(z / 120, 1);
+  return leanOffset + VANISHING_POINT_X + (x - VANISHING_POINT_X) * (1 - t * 0.95);
+}
+
+function projectScale(z) {
+  return Math.max(0.05, 1 - z / 120);
+}
+
+class Particle {
+  constructor(x, y, color, vx, vy, life, size) {
+    this.x = x; this.y = y; this.color = color;
+    this.vx = vx; this.vy = vy;
+    this.life = life; this.maxLife = life;
+    this.size = size || 3;
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.life -= dt;
+  }
+  draw() {
+    const alpha = Math.max(0, this.life / this.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * alpha, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+class Game {
+  constructor() {
+    this.playerX = 0;
+    this.playerTargetX = 0;
+    this.lean = 0;
+    this.targetLean = 0;
+    this.enemies = [];
+    this.coins = [];
+    this.particles = [];
+    this.roadLines = [];
+    this.score = 0;
+    this.lives = 3;
+    this.level = 1;
+    this.levelScore = 0;
+    this.levelThreshold = 500;
+    this.gameSpeed = 80;
+    this.spawnTimer = 0;
+    this.spawnInterval = 1.2;
+    this.coinTimer = 0;
+    this.coinInterval = 2.0;
+    this.running = false;
+    this.gameOver = false;
+    this.invincible = 0;
+    this.shakeTimer = 0;
+    this.shakeIntensity = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.roadOffset = 0;
+
+    for (let i = 0; i < 20; i++) {
+      this.roadLines.push({ z: i * 6 });
+    }
+
+    this.updateUI();
+  }
+
+  start() {
+    this.running = true;
+    document.getElementById('overlay').classList.add('hidden');
+    this.showLevelBanner();
+  }
+
+  showLevelBanner() {
+    const banner = document.getElementById('levelBanner');
+    banner.textContent = `LEVEL ${this.level}`;
+    banner.classList.add('show');
+    setTimeout(() => banner.classList.remove('show'), 1500);
+  }
+
+  spawnEnemy() {
+    const lane = Math.floor(Math.random() * 3) - 1;
+    const speed = this.gameSpeed * (0.4 + Math.random() * 0.3);
+    const colorIdx = Math.floor(Math.random() * CAR_COLORS.length);
+    this.enemies.push({
+      x: lane * 55,
+      z: 120,
+      speed: speed,
+      color: CAR_COLORS[colorIdx],
+      passed: false
+    });
+  }
+
+  spawnCoin() {
+    const lane = Math.floor(Math.random() * 3) - 1;
+    this.coins.push({
+      x: lane * 55,
+      z: 120,
+      r: 10,
+      angle: 0,
+      speed: this.gameSpeed * 0.6
+    });
+  }
+
+  addExplosion(screenX, screenY, color, count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 100 + Math.random() * 200;
+      this.particles.push(new Particle(
+        screenX, screenY, color,
+        Math.cos(angle) * spd,
+        Math.sin(angle) * spd,
+        0.4 + Math.random() * 0.5,
+        3 + Math.random() * 4
+      ));
+    }
+  }
+
+  update(dt) {
+    if (!this.running || this.gameOver) return;
+
+    let dx = 0;
+    if (keys['ArrowLeft'] || keys['a'] || keys['A']) dx = -1;
+    if (keys['ArrowRight'] || keys['d'] || keys['D']) dx = 1;
+
+    this.playerTargetX += dx * 180 * dt;
+    this.playerTargetX = Math.max(-120, Math.min(120, this.playerTargetX));
+    
+    this.playerX += (this.playerTargetX - this.playerX) * 8 * dt;
+    
+    this.targetLean = dx * 0.15;
+    this.lean += (this.targetLean - this.lean) * 6 * dt;
+
+    const leanOffset = -this.lean * 80;
+
+    this.roadOffset += this.gameSpeed * dt;
+    for (const line of this.roadLines) {
+      line.z -= this.gameSpeed * dt * 0.15;
+      if (line.z < 0) line.z += 120;
+    }
+
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnEnemy();
+      if (this.level >= 3 && Math.random() < 0.3) this.spawnEnemy();
+      this.spawnTimer = this.spawnInterval;
+    }
+
+    this.coinTimer -= dt;
+    if (this.coinTimer <= 0) {
+      this.spawnCoin();
+      this.coinTimer = this.coinInterval;
+    }
+
+    const playerScreenX = projectX(VANISHING_POINT_X + this.playerX, 5, leanOffset);
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      e.z -= (e.speed + this.gameSpeed * 0.5) * dt * 0.15;
+
+      const screenX = projectX(VANISHING_POINT_X + e.x, e.z, leanOffset);
+      const screenY = HORIZON_Y + (H - HORIZON_Y) * (1 - e.z / 120);
+      const scale = projectScale(e.z);
+
+      if (!e.passed && e.z < 5) {
+        e.passed = true;
+        this.score += 10;
+        this.combo++;
+        this.comboTimer = 2;
+        if (this.combo > 2) {
+          this.score += this.combo * 5;
+          this.showCombo();
+          playSound('dodge');
+        }
+      }
+
+      if (e.z < -2) {
+        this.enemies.splice(i, 1);
+        continue;
+      }
+
+      if (this.invincible <= 0 && e.z < 15 && e.z > -1) {
+        const dx = Math.abs(this.playerX - e.x);
+        if (dx < 40) {
+          this.lives--;
+          this.invincible = 1.5;
+          this.shakeTimer = 0.3;
+          this.shakeIntensity = 15;
+          this.combo = 0;
+          this.addExplosion(playerScreenX, H - 100, '#ff4444', 30);
+          this.addExplosion(playerScreenX, H - 100, '#ffaa00', 15);
+          playSound('crash');
+          this.enemies.splice(i, 1);
+          this.updateUI();
+
+          if (this.lives <= 0) {
+            this.endGame();
+            return;
+          }
+        }
+      }
+    }
+
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      c.z -= (c.speed + this.gameSpeed * 0.5) * dt * 0.15;
+      c.angle += 4 * dt;
+
+      const screenX = projectX(VANISHING_POINT_X + c.x, c.z, leanOffset);
+      const screenY = HORIZON_Y + (H - HORIZON_Y) * (1 - c.z / 120);
+
+      if (c.z < -2) {
+        this.coins.splice(i, 1);
+        continue;
+      }
+
+      if (c.z < 15 && c.z > -1) {
+        const dx = Math.abs(this.playerX - c.x);
+        if (dx < 45) {
+          this.score += 50 * (1 + Math.floor(this.combo / 3));
+          this.addExplosion(screenX, screenY, '#ffd700', 12);
+          playSound('coin');
+          this.coins.splice(i, 1);
+        }
+      }
+    }
+
+    if (this.invincible > 0) this.invincible -= dt;
+    if (this.shakeTimer > 0) this.shakeTimer -= dt;
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      this.particles[i].update(dt);
+      if (this.particles[i].life <= 0) this.particles.splice(i, 1);
+    }
+
+    this.levelScore += dt * 100;
+    if (this.levelScore >= this.levelThreshold) {
+      this.level++;
+      this.levelScore = 0;
+      this.levelThreshold += 200;
+      this.gameSpeed += 15;
+      this.spawnInterval = Math.max(0.4, this.spawnInterval - 0.1);
+      this.score += 200;
+      this.showLevelBanner();
+      playSound('levelup');
+    }
+
+    this.updateUI();
+  }
+
+  showCombo() {
+    const el = document.getElementById('comboDisplay');
+    el.textContent = `COMBO x${this.combo}! +${this.combo * 5}`;
+    el.style.opacity = '1';
+    setTimeout(() => el.style.opacity = '0', 800);
+  }
+
+  endGame() {
+    this.gameOver = true;
+    this.running = false;
+    const overlay = document.getElementById('overlay');
+    overlay.classList.remove('hidden');
+    overlay.querySelector('h1').textContent = 'GAME OVER';
+    overlay.querySelector('.subtitle')?.remove();
+    const sub = document.createElement('div');
+    sub.className = 'subtitle';
+    sub.textContent = `Score: ${this.score} | Level: ${this.level}`;
+    overlay.querySelector('h1').after(sub);
+    overlay.querySelector('p').textContent = 'Better luck next time!';
+    overlay.querySelector('button').textContent = 'PLAY AGAIN';
+  }
+
+  updateUI() {
+    document.getElementById('scoreDisplay').textContent = this.score;
+    document.getElementById('levelDisplay').textContent = this.level;
+    const livesEl = document.getElementById('lives');
+    livesEl.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'heart');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.innerHTML = `<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="${i < this.lives ? '#ff4444' : '#333'}"/>`;
+      livesEl.appendChild(svg);
+    }
+  }
+
+  drawSky() {
+    const grad = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
+    grad.addColorStop(0, '#1a1a2e');
+    grad.addColorStop(0.5, '#2d1b4e');
+    grad.addColorStop(1, '#16213e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, HORIZON_Y);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    for (let i = 0; i < 50; i++) {
+      const sx = (i * 97) % W;
+      const sy = (i * 53) % HORIZON_Y;
+      const size = 0.5 + (i % 3) * 0.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  drawRoad() {
+    const leanOffset = -this.lean * 80;
+    
+    const centerNear = VANISHING_POINT_X + leanOffset;
+    const nearLeft = centerNear - ROAD_WIDTH_NEAR / 2;
+    const nearRight = centerNear + ROAD_WIDTH_NEAR / 2;
+    const centerFar = VANISHING_POINT_X + leanOffset;
+    const farLeft = centerFar - ROAD_WIDTH_FAR / 2;
+    const farRight = centerFar + ROAD_WIDTH_FAR / 2;
+
+    const grad = ctx.createLinearGradient(0, HORIZON_Y, 0, H);
+    grad.addColorStop(0, '#1a1a1a');
+    grad.addColorStop(1, '#2a2a2a');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(nearLeft, H);
+    ctx.lineTo(nearRight, H);
+    ctx.lineTo(farRight, HORIZON_Y);
+    ctx.lineTo(farLeft, HORIZON_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(nearLeft, H);
+    ctx.lineTo(farLeft, HORIZON_Y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(nearRight, H);
+    ctx.lineTo(farRight, HORIZON_Y);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1;
+    for (const line of this.roadLines) {
+      const z = line.z;
+      if (z <= 0 || z >= 120) continue;
+      
+      const t = z / 120;
+      const y = HORIZON_Y + (H - HORIZON_Y) * (1 - t);
+      const roadWidth = ROAD_WIDTH_NEAR * (1 - t * 0.9);
+      const centerX = projectX(VANISHING_POINT_X, z, leanOffset);
+      
+      const dashLen = 15 * (1 - t * 0.7);
+      
+      ctx.globalAlpha = 1 - t * 0.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.beginPath();
+      ctx.moveTo(centerX - roadWidth * 0.17, y);
+      ctx.lineTo(centerX - roadWidth * 0.17, y - dashLen);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(centerX + roadWidth * 0.17, y);
+      ctx.lineTo(centerX + roadWidth * 0.17, y - dashLen);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  drawEnemyCar(x, z, color) {
+    const leanOffset = -this.lean * 80;
+    const screenX = projectX(VANISHING_POINT_X + x, z, leanOffset);
+    const screenY = HORIZON_Y + (H - HORIZON_Y) * (1 - z / 120);
+    const scale = projectScale(z);
+    
+    if (scale < 0.05 || screenY < HORIZON_Y) return;
+
+    const carW = 35 * scale;
+    const carH = 55 * scale;
+    
+    ctx.save();
+    ctx.translate(screenX, screenY);
+    
+    ctx.fillStyle = '#111';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8 * scale;
+    ctx.beginPath();
+    ctx.roundRect(-carW/2 - 1, -carH/2 - 1, carW + 2, carH + 2, 4 * scale);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-carW/2, -carH/2, carW, carH, 3 * scale);
+    ctx.fill();
+
+    const darker = this.darkenColor(color, 0.3);
+    ctx.fillStyle = darker;
+    ctx.beginPath();
+    ctx.roundRect(-carW/2 + 3*scale, -carH/2 + 4*scale, carW - 6*scale, carH * 0.35, 2*scale);
+    ctx.fill();
+
+    ctx.fillStyle = '#ff3333';
+    ctx.shadowColor = '#ff3333';
+    ctx.shadowBlur = 4 * scale;
+    ctx.beginPath();
+    ctx.ellipse(-carW/4, carH/2 - 3*scale, 3*scale, 2*scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(carW/4, carH/2 - 3*scale, 3*scale, 2*scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
+  drawCoin(x, z, angle) {
+    const leanOffset = -this.lean * 80;
+    const screenX = projectX(VANISHING_POINT_X + x, z, leanOffset);
+    const screenY = HORIZON_Y + (H - HORIZON_Y) * (1 - z / 120);
+    const scale = projectScale(z);
+    
+    if (scale < 0.05 || screenY < HORIZON_Y) return;
+
+    const r = 12 * scale;
+    const scaleX = Math.cos(angle);
+    
+    ctx.save();
+    ctx.translate(screenX, screenY);
+    ctx.scale(Math.abs(scaleX) * 0.5 + 0.5, 1);
+    
+    ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = '#ffd700';
+    ctx.shadowBlur = 10 * scale;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#ffec80';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  drawPlayerCar() {
+    const leanOffset = -this.lean * 80;
+    const screenX = projectX(VANISHING_POINT_X + this.playerX, 5, leanOffset);
+    const carY = H - 80;
+    const carW = 45;
+    const carH = 75;
+    
+    ctx.save();
+    ctx.translate(screenX, carY);
+    ctx.rotate(this.lean * 0.5);
+    
+    if (this.invincible > 0 && Math.floor(this.invincible * 10) % 2 === 0) {
+      ctx.globalAlpha = 0.4;
+    }
+
+    ctx.fillStyle = '#111';
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 25;
+    ctx.beginPath();
+    ctx.roundRect(-carW/2 - 2, -carH/2 - 2, carW + 4, carH + 4, 6);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#00e5ff';
+    ctx.beginPath();
+    ctx.roundRect(-carW/2, -carH/2, carW, carH, 5);
+    ctx.fill();
+
+    ctx.fillStyle = this.darkenColor('#00e5ff', 0.3);
+    ctx.beginPath();
+    ctx.roundRect(-carW/2 + 4, -carH/2 + 6, carW - 8, carH * 0.35, 3);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.ellipse(-carW/4, -carH/2 + 3, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(carW/4, -carH/2 + 3, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  drawWindshield() {
+    ctx.save();
+
+    ctx.fillStyle = 'rgba(20,20,30,0.6)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W * 0.15, 0);
+    ctx.lineTo(W * 0.08, HORIZON_Y * 0.5);
+    ctx.lineTo(0, HORIZON_Y * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(W, 0);
+    ctx.lineTo(W * 0.85, 0);
+    ctx.lineTo(W * 0.92, HORIZON_Y * 0.5);
+    ctx.lineTo(W, HORIZON_Y * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(60,60,80,0.5)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.15, 0);
+    ctx.lineTo(W * 0.08, HORIZON_Y * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(W * 0.85, 0);
+    ctx.lineTo(W * 0.92, HORIZON_Y * 0.5);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  darkenColor(hex, amount) {
+    const num = parseInt(hex.slice(1), 16);
+    const r = Math.max(0, ((num >> 16) & 0xff) * (1 - amount)) | 0;
+    const g = Math.max(0, ((num >> 8) & 0xff) * (1 - amount)) | 0;
+    const b = Math.max(0, (num & 0xff) * (1 - amount)) | 0;
+    return `rgb(${r},${g},${b})`;
+  }
+
+  draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+
+    if (this.shakeTimer > 0) {
+      const intensity = this.shakeIntensity * (this.shakeTimer / 0.3);
+      ctx.translate(
+        (Math.random() - 0.5) * intensity * 2,
+        (Math.random() - 0.5) * intensity * 2
+      );
+    }
+
+    this.drawSky();
+    this.drawRoad();
+
+    const sortedEnemies = [...this.enemies].sort((a, b) => b.z - a.z);
+    for (const e of sortedEnemies) {
+      this.drawEnemyCar(e.x, e.z, e.color);
+    }
+
+    for (const c of this.coins) {
+      this.drawCoin(c.x, c.z, c.angle);
+    }
+
+    this.drawPlayerCar();
+
+    for (const particle of this.particles) {
+      particle.draw();
+    }
+
+    this.drawWindshield();
+
+    ctx.restore();
+  }
+}
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  audioCtx.resume();
+  game = new Game();
+  game.start();
+});
+
+let lastTime = 0;
+function loop(time) {
+  const dt = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+
+  if (game) {
+    game.update(dt);
+    game.draw();
+  }
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
